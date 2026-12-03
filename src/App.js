@@ -2,7 +2,7 @@ import { createElement, closest,formatUnit } from "@syncfusion/ej2-base";
 import { DiagramComponent, SelectorConstraints, Overview, SymbolPaletteComponent, Keys, KeyModifiers, DiagramAction, DiagramTools, NodeConstraints,AnnotationConstraints, ConnectorConstraints, DiagramContextMenu, Snapping, DataBinding, PrintAndExport, BpmnDiagrams, HierarchicalTree, MindMap as MindMapTree, ConnectorBridging, LayoutAnimation, SymbolPalette } from "@syncfusion/ej2-react-diagrams";
 import { Diagram,SnapConstraints,ControlPointsVisibility ,BezierSmoothness,ConnectorEditing } from "@syncfusion/ej2-react-diagrams";
 import { DropDownButtonComponent } from "@syncfusion/ej2-react-splitbuttons";
-import { DiagramClientSideEvents, OrgChartPropertyBinding } from "./script/events";
+import { DiagramClientSideEvents } from "./script/events";
 import { DialogComponent } from "@syncfusion/ej2-react-popups";
 import { ToolbarComponent, ItemsDirective, ItemDirective, ContextMenuComponent, MenuComponent } from '@syncfusion/ej2-react-navigations';
 import * as React from 'react';
@@ -746,6 +746,8 @@ class App extends React.Component {
         changeState=this.changeState.bind(this);
         connectorTool = this.connectorTool.bind(this);
         connectorToolChange = this.connectorToolChange.bind(this);
+        this.state = { isPaletteOpen: false };
+        this.toggleMobilePalette = this.toggleMobilePalette.bind(this);
     }
     componentDidMount() {
         this.generateDiagram();
@@ -791,11 +793,104 @@ class App extends React.Component {
                 }
             }
         }
+        const diagramContainer = document.getElementById('diagramContainerDiv');
+
+        if (diagramContainer && typeof ResizeObserver !== 'undefined') {
+            this.diagramResizeObserver = new ResizeObserver((entries) => {
+                const entry = entries[0];
+
+                if (!entry || entry.contentRect.width <= 0 ||
+                    entry.contentRect.height <= 0) {
+                    return;
+                }
+
+                window.clearTimeout(this.resizeFitTimer);
+
+                this.resizeFitTimer = window.setTimeout(() => {
+                    this.fitDiagramInAvailableArea();
+                }, 220);
+            });
+
+            this.diagramResizeObserver.observe(diagramContainer);
+        }
+    }
+    componentWillUnmount() {
+        window.clearTimeout(this.initialFitTimer);
+        window.clearTimeout(this.resizeFitTimer);
+        window.clearTimeout(this.paletteResizeTimer);
+
+        if (this.diagramResizeObserver) {
+            this.diagramResizeObserver.disconnect();
+            this.diagramResizeObserver = null;
+        }
+    }
+    handlePaletteToggle = (event) => {
+        const container = document.querySelector('.diagrambuilder-container');
+
+        if (!container) {
+            return;
+        }
+
+        const isOpen = container.classList.toggle('palette-open');
+
+        event.currentTarget.setAttribute('aria-expanded', String(isOpen));
+        event.currentTarget.setAttribute(
+            'aria-label',
+            isOpen ? 'Close symbol palette' : 'Open symbol palette'
+        );
+
+        /*
+         * Wait until the palette width transition is completed.
+         * Calling fitToPage immediately uses the old viewport width
+         * and causes the right side of the diagram to be clipped.
+         */
+        window.clearTimeout(this.paletteResizeTimer);
+
+        this.paletteResizeTimer = window.setTimeout(() => {
+            this.fitDiagramInAvailableArea();
+        }, 220);
+    };
+    toggleMobilePalette() {
+        this.setState(
+            (previousState) => ({
+                isPaletteOpen: !previousState.isPaletteOpen
+            }),
+            () => {
+                window.clearTimeout(this.paletteResizeTimer);
+
+                /*
+                 * Wait until the mobile palette layout has been updated.
+                 * Then recalculate and fit the diagram in the remaining area.
+                 */
+                this.paletteResizeTimer = window.setTimeout(() => {
+                    if (!this.diagram) {
+                        return;
+                    }
+
+                    this.diagram.updateViewPort();
+
+                    this.diagram.fitToPage({
+                        mode: 'Page',
+                        region: 'Content',
+                        canZoomIn: false,
+                        margin: {
+                            left: 24,
+                            right: 24,
+                            top: 24,
+                            bottom: 24
+                        }
+                    });
+
+                    this.diagram.dataBind();
+                }, 220);
+            }
+        );
     }
     render() {
         return (<div>
             <input type="file" id="fileupload" name="UploadFiles"></input>
-            <div className='diagrambuilder-container' >
+            <div
+                className={'diagrambuilder-container' + (this.state.isPaletteOpen ? ' palette-open' : '')}>
                 <div className='header navbar'>
                     <div className="db-header-container">
                         <div className="db-diagram-name-container">
@@ -813,13 +908,12 @@ class App extends React.Component {
                                     <MenuComponent
                                         id="diagram-menu"
                                         items={this.menuItems}
-                                        cssClass= 'db-dropdown-menu'
+                                        cssClass="db-menu-style"
                                         select={menuclick}
                                         beforeOpen={beforeOpen}
                                         beforeClose={beforeClose}
-                                        beforeItemRender={beforItem}>
-
-                                        </MenuComponent>
+                                        beforeItemRender={beforItem}
+/>
                                 <div className="promotion-text"><img style={{marginRight:'7px', filter: 'brightness(0) invert(1)'}} src="./assets/dbstyle/common_images/Syncfusion_Logo.svg" />Powered by&nbsp;<a style={{textDecoration: 'none', color:'#fff30f'}} href="https://www.syncfusion.com/react-components/react-diagram?tag=es-freetools-logic-circuit-diagram-maker-ft" target="_blank">Syncfusion Diagram Component</a></div>                                </div>
                             </div>
                         </div>
@@ -839,6 +933,34 @@ class App extends React.Component {
                     </div>
                 </div>
                 <div className='row content'>
+                    <div className="db-mobile-palette-bar">
+                        <button
+                            type="button"
+                            id="palette-icon"
+                            className={
+                                'e-btn e-flat e-icon-btn db-mobile-palette-button' +
+                                (this.state.isPaletteOpen ? ' palette-active' : '')
+                            }
+                            aria-label={
+                                this.state.isPaletteOpen
+                                    ? 'Close symbol palette'
+                                    : 'Open symbol palette'
+                            }
+                            aria-expanded={this.state.isPaletteOpen}
+                            aria-controls="symbolpalette"
+                            title={
+                                this.state.isPaletteOpen
+                                    ? 'Close symbol palette'
+                                    : 'Open symbol palette'
+                            }
+                            onClick={this.toggleMobilePalette}
+                        >
+                            <span
+                                className="e-ddb-icons1 e-toggle-palette"
+                                aria-hidden="true"
+                            />
+                        </button>
+                    </div>
                     <div className='sidebar show-overview'>
                         <div className="db-palette-parent">
                             <SymbolPaletteComponent ref={symbolpalette => (this.symbolpalette) = symbolpalette} id="symbolpalette" width="100%" height="100%" 
@@ -1430,11 +1552,67 @@ class App extends React.Component {
         });
         }
     }
+    fitDiagramInAvailableArea = () => {
+        const diagram = this.diagram || this.selectedItem.selectedDiagram;
+        const diagramContainer = document.getElementById('diagramContainerDiv');
+
+        if (!diagram || !diagramContainer) {
+            return;
+        }
+
+        const containerWidth = diagramContainer.clientWidth;
+        const containerHeight = diagramContainer.clientHeight;
+
+        /*
+         * Do not fit until the mobile layout has received
+         * its final usable width and height.
+         */
+        if (containerWidth <= 0 || containerHeight <= 0) {
+            return;
+        }
+
+        diagram.updateViewPort();
+
+        diagram.fitToPage({
+            mode: 'Page',
+            region: 'Content',
+            canZoomIn: false,
+            margin: {
+                left: 30,
+                right: 30,
+                top: 30,
+                bottom: 30
+            }
+        });
+
+        diagram.dataBind();
+    };
     created() {
-        var diagram = this.selectedItem.selectedDiagram;
+        const diagram = this.selectedItem.selectedDiagram;
+
         changeStateChange({ value: 3000 });
-        diagram.fitToPage({ mode: 'Width' });
         this.RunSimulation(diagram);
+
+        /*
+         * The Diagram created event fires before the mobile container,
+         * toolbar and footer complete their layout. Wait for the browser
+         * layout before calculating the diagram viewport.
+         */
+        window.requestAnimationFrame(() => {
+            window.requestAnimationFrame(() => {
+                this.fitDiagramInAvailableArea();
+            });
+        });
+
+        /*
+         * A second fit handles late layout changes caused by
+         * Syncfusion controls, fonts and the responsive footer.
+         */
+        window.clearTimeout(this.initialFitTimer);
+
+        this.initialFitTimer = window.setTimeout(() => {
+            this.fitDiagramInAvailableArea();
+        }, 300);
         const allNodes = Array.isArray(diagram.nodes) ? diagram.nodes : [];
         allNodes.forEach((node) => {
             const isInputControl = node?.addInfo?.controltype === 'inputcontrol';
