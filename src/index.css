@@ -181,7 +181,7 @@ code {
   }
 }
 /* Hide Request Demo button on small screens + increase footer size */
-@media screen and (max-device-width: 730px) {
+@media screen and (max-width: 768px) {
   .footer {
     height: 90px; /* Increased footer height */
   }
