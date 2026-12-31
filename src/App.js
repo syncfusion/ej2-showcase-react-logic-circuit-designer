@@ -888,6 +888,7 @@ class App extends React.Component {
     }
     render() {
         return (<div>
+            <h1>React Logic Circuit Designer</h1>
             <input type="file" id="fileupload" name="UploadFiles"></input>
             <div
                 className={'diagrambuilder-container' + (this.state.isPaletteOpen ? ' palette-open' : '')}>
